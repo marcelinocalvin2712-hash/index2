@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>P2P Share Final</title>
+    <style>
+        body { font-family: sans-serif; background: #0f172a; color: white; text-align: center; padding: 20px; }
+        .box { max-width: 400px; margin: auto; background: #1e293b; padding: 20px; border-radius: 12px; border: 1px solid #334155; }
+        textarea { width: 100%; height: 80px; background: #000; color: #4ade80; border: 1px solid #475569; padding: 10px; box-sizing: border-box; font-size: 10px; margin-top: 10px; border-radius: 5px; }
+        button { width: 100%; padding: 15px; margin: 8px 0; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; font-size: 14px; }
+        .blue { background: #3b82f6; color: white; }
+        .green { background: #22c55e; color: white; }
+        .orange { background: #f59e0b; color: white; }
+        #v { width: 100%; background: #000; border-radius: 8px; margin-top: 15px; display: none; }
+    </style>
+</head>
+<body>
+
+<div class="box">
+    <h3 id="title">P2P Screen Share</h3>
+    <p id="status" style="color:yellow; font-size:12px;">Pilih peran di bawah ini:</p>
+
+    <div id="setup">
+        <button class="blue" onclick="mulai('hp')">SAYA HP (BAGIKAN LAYAR)</button>
+        <button class="green" onclick="mulai('pc')">SAYA LAPTOP (TERIMA)</button>
+    </div>
+
+    <div id="signaling" style="display:none">
+        <p style="text-align:left; font-size:11px; margin:0">KODE SAYA (Salin ke lawan):</p>
+        <textarea id="localSdp" readonly onclick="this.select()"></textarea>
+        
+        <p style="text-align:left; font-size:11px; margin:10px 0 0 0">TEMPEL KODE LAWAN:</p>
+        <textarea id="remoteSdp" placeholder="Tempel kode dari perangkat lawan..."></textarea>
+        
+        <button class="orange" onclick="konek()">HUBUNGKAN SEKARANG</button>
+    </div>
+
+    <video id="v" autoplay playsinline muted controls></video>
+</div>
+
+<script>
+let pc;
+const config = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
+
+function buatPeer() {
+    pc = new RTCPeerConnection(config);
+    pc.onicecandidate = (e) => {
+        if (!e.candidate) {
+            document.getElementById('localSdp').value = btoa(JSON.stringify(pc.localDescription));
+            document.getElementById('status').innerText = "KODE SIAP! Salin teks hijau di atas.";
+        }
+    };
+    pc.ontrack = (e) => {
+        const v = document.getElementById('v');
+        v.style.display = "block";
+        v.srcObject = e.streams[0];
+        document.getElementById('status').innerText = "BERHASIL TERHUBUNG!";
+    };
+}
+
+async function mulai(peran) {
+    buatPeer();
+    document.getElementById('setup').style.display = 'none';
+    document.getElementById('signaling').style.display = 'block';
+
+    if (peran === 'hp') {
+        try {
+            document.getElementById('status').innerText = "Meminta izin rekam layar...";
+            // Fungsi utama untuk layar
+            const stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+            document.getElementById('v').style.display = "block";
+            document.getElementById('v').srcObject = stream;
+            stream.getTracks().forEach(t => pc.addTrack(t, stream));
+            
+            const o = await pc.createOffer();
+            await pc.setLocalDescription(o);
+        } catch (e) {
+            alert("Izin Layar Gagal. Klik OK untuk coba pakai KAMERA sebagai gantinya.");
+            // Jika layar gagal, otomatis ganti ke kamera agar tidak error "not a function"
+            const camStream = await navigator.mediaDevices.getUserMedia({ video: true });
+            document.getElementById('v').style.display = "block";
+            document.getElementById('v').srcObject = camStream;
+            camStream.getTracks().forEach(t => pc.addTrack(t, camStream));
+            const o = await pc.createOffer();
+            await pc.setLocalDescription(o);
+        }
+    }
+}
+
+async function konek() {
+    try {
+        const val = document.getElementById('remoteSdp').value;
+        const data = JSON.parse(atob(val));
+        await pc.setRemoteDescription(new RTCSessionDescription(data));
+        if (data.type === "offer") {
+            const a = await pc.createAnswer();
+            await pc.setLocalDescription(a);
+        }
+    } catch (e) { alert("Kode salah atau tidak lengkap!"); }
+}
+</script>
+</body>
+</html>
